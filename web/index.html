@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MazeRunner · AI Maze Generator</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+  <link rel="stylesheet" href="/web/style.css?v=20261130-input">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand"><span class="logo">▦</span><b>MazeRunner</b><small>AI Maze Generator</small></div>
+    <div class="status" id="status" title="서버 상태"><i></i><span>서버 확인 중</span></div>
+  </header>
+
+  <main class="page">
+    <section class="hero">
+      <h1>이미지로 만드는 나만의 미로</h1>
+      <p>이미지를 업로드하고 난이도와 벽 재질을 골라 물체 모양을 닮은 미로를 만들어 보세요.</p>
+    </section>
+
+    <div class="layout">
+      <!-- 왼쪽: 입력 -->
+      <aside class="card side settings">
+        <h2><span class="num">①</span> 이미지 입력</h2>
+        <div class="image-actions">
+          <button type="button" class="btn-soft" id="takePhoto">사진 찍기</button>
+          <label class="btn-soft image-file-picker" id="chooseImage">
+            <span>이미지 불러오기</span>
+            <input type="file" id="file" accept="image/jpeg,image/png,image/webp">
+          </label>
+        </div>
+        <noscript><p class="note err">촬영과 미로 생성을 사용하려면 브라우저에서 JavaScript를 켜 주세요.</p></noscript>
+        <label class="drop" id="drop" for="file">
+          <div class="drop-empty" id="dropEmpty">
+            <div class="drop-icon">▧</div>
+            <b>이미지 미리보기</b>
+            <span>클릭하거나 파일을 끌어 놓으세요</span>
+            <em>JPG · PNG · WEBP</em>
+          </div>
+          <div class="drop-preview" id="dropPreview" hidden>
+            <img id="previewImg" alt="업로드한 사진">
+            <i class="pin" id="pin" hidden></i>
+          </div>
+        </label>
+        <div class="hint" id="pinHint" hidden>
+          자동으로 물체를 찾습니다. 다른 물체를 쓰려면 사진에서 그 물체를 눌러 주세요.
+          <button class="linkbtn" id="clearPoint" type="button" hidden>선택 취소</button>
+        </div>
+
+        <h2><span class="num">②</span> 난이도 설정</h2>
+        <div class="levels" id="levels">
+          <label class="level"><input type="radio" name="level" value="easy"><div><b>☆ 쉬움</b><span>넓은 길 · 작은 격자</span></div></label>
+          <label class="level"><input type="radio" name="level" value="normal" checked><div><b>☆☆ 보통</b><span>달라지는 입구·출구</span></div></label>
+          <label class="level"><input type="radio" name="level" value="hard"><div><b>☆☆☆ 어려움</b><span>촘촘한 길 · 큰 격자 · 먼 출구</span></div></label>
+        </div>
+
+        <h2><span class="num">③</span> 벽 재질</h2>
+        <label class="tile-select" for="tilePreset">16×16 도트 타일</label>
+        <select id="tilePreset" class="tile-select">
+          <option value="">사진 색</option>
+          <option value="brick">벽돌</option>
+          <option value="stone">돌벽</option>
+          <option value="wood">나무판</option>
+          <option value="ice">얼음</option>
+          <option value="candy">사탕</option>
+          <option value="custom">내 타일</option>
+        </select>
+        <details id="tileTools">
+          <summary>내 타일 그리기</summary>
+          <div class="tile-tools">
+            <label>색 <input id="paintColor" type="color" value="#a4412c"></label>
+            <label><input id="erase" type="checkbox"> 투명 칸 찍기</label>
+            <button id="clearTile" type="button">전체 지우기</button>
+            <button id="saveTile" type="button">PNG 저장</button>
+          </div>
+          <label class="tile-select">투명 칸 표시
+            <select id="tileBacking">
+              <option value="transparent">배경 비치기</option>
+              <option value="current" selected>기존 벽 색</option>
+              <option value="black">검정</option>
+            </select>
+          </label>
+          <canvas id="tileEditor" width="256" height="256" aria-label="16×16 도트 편집기"></canvas>
+          <label class="tile-select">16×16 PNG 가져오기 <input id="tileFile" type="file" accept="image/png,.png"></label>
+        </details>
+        <button type="button" class="btn-primary" id="genBtn" disabled>▦ 미로 생성하기</button>
+        <p class="note" id="leftNote">이미지를 올리면 미로를 만들 수 있어요.</p>
+      </aside>
+
+      <!-- 가운데: 결과 -->
+      <section class="card center">
+        <div class="tabs" id="tabs">
+          <button type="button" class="tab on" data-view="maze">생성된 미로</button>
+          <button type="button" class="tab" data-view="styled" disabled>재질 미로</button>
+          <button type="button" class="tab" data-view="answer" disabled>정답</button>
+        </div>
+        <div class="play-controls">
+          <button type="button" class="tab" id="playBtn" aria-controls="playPanel" aria-expanded="false" disabled>게임 플레이</button>
+          <button type="button" class="tab" id="savedMazesBtn" aria-haspopup="dialog">저장한 미로</button>
+          <label class="check"><input type="checkbox" id="backgroundChk" checked> 배경 사진 표시</label>
+          <div class="maze-zoom-controls" id="mazeZoomControls" role="group" aria-label="미로 확대" hidden>
+            <button type="button" class="btn-soft" id="zoomOut" aria-label="축소">−</button>
+            <button type="button" class="btn-soft" id="zoomReset" aria-label="기본 배율로 돌아가기"><span id="zoomValue">1×</span></button>
+            <button type="button" class="btn-soft" id="zoomIn" aria-label="확대">+</button>
+          </div>
+        </div>
+        <div class="stage" id="stage">
+          <canvas id="cv" width="1200" height="1200"></canvas>
+          <div class="empty" id="empty">
+            <div class="empty-grid">▦</div>
+            <b>아직 만든 미로가 없어요</b>
+            <span>왼쪽에서 이미지를 올리고 <em>미로 생성하기</em>를 눌러 주세요.</span>
+          </div>
+          <div class="busy" id="busy" hidden>
+            <div class="spinner"></div>
+            <ol class="steps" id="steps">
+              <li data-step="seg">물체 분리</li>
+              <li data-step="maze">미로 생성</li>
+              <li data-step="style">재질 입히기</li>
+            </ol>
+            <span id="busyText">처리 중…</span>
+          </div>
+          <div class="toast" id="toast" hidden></div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn-soft" id="newBtn" disabled>↻ 새 미로</button>
+          <button type="button" class="btn-soft" id="saveBtn" disabled>↓ PNG 저장</button>
+          <button type="button" class="btn-soft" id="printBtn" disabled>▤ 인쇄</button>
+        </div>
+      </section>
+
+      <!-- 생성 정보 -->
+      <aside class="card side maze-info">
+        <section id="playPanel" class="game-panel" aria-labelledby="playTitle" hidden>
+          <div class="game-heading">
+            <h2 id="playTitle">게임 플레이</h2>
+            <button type="button" id="closePlay" class="game-close">닫기</button>
+          </div>
+          <div id="playModes" class="game-modes">
+            <button type="button" class="btn-soft" id="normalPlay">일반 모드</button>
+            <button type="button" class="btn-soft" id="fogPlay" aria-labelledby="fogLabel" aria-describedby="fogHint" aria-expanded="false" aria-controls="fogModes">
+              <span id="fogLabel">안개 모드</span>
+              <small id="fogHint">미로가 새롭게 만들어집니다.</small>
+            </button>
+            <div id="fogModes" class="fog-modes" hidden>
+              <button type="button" class="btn-soft" id="fogStandard">기본 보기</button>
+              <button type="button" class="btn-soft" id="fogZoom">확대 보기</button>
+            </div>
+          </div>
+          <div id="playRun" hidden>
+            <p id="playModeName" class="game-mode"></p>
+            <dl class="game-record">
+              <div><dt id="elapsedLabel">경과 시간</dt><dd><output id="elapsedTime">0.0초</output></dd></div>
+              <div><dt>이 미로 최고 기록</dt><dd id="bestTime">—</dd></div>
+            </dl>
+            <p id="playStatus" class="note" role="status">방향키 또는 WASD로 시작하세요.</p>
+            <form class="record-form" id="saveRun" hidden>
+              <label id="mazeTitleField" hidden>미로 제목 (선택) <input id="recordMazeTitle" maxlength="30" placeholder="제목을 작성해주세요" disabled></label>
+              <label id="nicknameField">닉네임 <input id="recordNickname" maxlength="20" placeholder="선택 · 비우면 익명"></label>
+              <button type="submit" class="btn-soft" id="saveRunBtn">미로와 기록 저장</button>
+            </form>
+            <p class="note" id="recordFeedback" role="status" hidden></p>
+            <button type="button" class="btn-soft game-retry" id="retryPlay">다시 하기</button>
+            <section class="maze-ranking" id="mazeRanking" aria-labelledby="rankingTitle" hidden>
+              <h3 id="rankingTitle">저장한 기록 순위</h3>
+              <ol id="rankingEntries"></ol>
+            </section>
+          </div>
+        </section>
+        <h2><span class="num">④</span> 생성 정보</h2>
+        <dl class="info" id="info">
+          <div><dt>난이도</dt><dd data-k="level">-</dd></div>
+          <div><dt>미로 크기</dt><dd data-k="cells">-</dd></div>
+          <div><dt>벽 재질</dt><dd data-k="mat">-</dd></div>
+        </dl>
+      </aside>
+    </div>
+  </main>
+
+  <dialog class="camera-dialog" id="cameraDialog" aria-labelledby="cameraTitle">
+    <div class="game-heading">
+      <h2 id="cameraTitle">사진 찍기</h2>
+      <form method="dialog"><button type="submit" class="game-close">닫기</button></form>
+    </div>
+    <p class="note" id="cameraStatus" role="status"></p>
+    <video id="cameraPreview" autoplay playsinline muted hidden></video>
+    <button type="button" class="btn-primary" id="capturePhoto" disabled>촬영</button>
+  </dialog>
+
+  <dialog class="saved-mazes" id="savedMazesDialog" aria-labelledby="savedMazesTitle">
+    <div class="game-heading">
+      <h2 id="savedMazesTitle">저장한 미로</h2>
+      <form method="dialog"><button class="game-close" value="close">닫기</button></form>
+    </div>
+    <div class="saved-maze-toolbar">
+      <label for="savedMazeSort">정렬</label>
+      <select id="savedMazeSort">
+        <option value="recent">최신순</option>
+        <option value="finishers">완주순</option>
+      </select>
+    </div>
+    <p class="note" id="savedMazesStatus" role="status" hidden></p>
+    <ul class="saved-maze-list" id="savedMazeList"></ul>
+    <nav class="saved-maze-pages" id="savedMazePages" aria-label="저장한 미로 페이지" hidden>
+      <button type="button" class="btn-soft" id="savedMazePrev">이전</button>
+      <span id="savedMazePage" role="status"></span>
+      <button type="button" class="btn-soft" id="savedMazeNext">다음</button>
+    </nav>
+  </dialog>
+
+  <footer>MazeRunner · 인공지능 융합 캡스톤디자인</footer>
+  <img id="printImg" alt="">
+  <script src="/web/maze-records.js"></script>
+  <script src="/web/app.js?v=20261130-input"></script>
+</body>
+</html>
+
+
+
+
+
+
+
+
+
+
+
